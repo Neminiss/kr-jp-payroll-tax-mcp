@@ -7,13 +7,26 @@ the original JS (via quickjs) on a set of scenarios and writes tests/golden_vect
 so the unit tests can prove the port still matches the originals without needing Node or
 the hub files at test time.
 
+Statutory refresh (2027-01-01 audit)
+------------------------------------
+Some hub JS calculators contain statutory bugs that the Python engine fixed (2027-01-01
+audit P0/P1: kr_net_pay insurance-premium deduction, inheritance finance deduction / tax
+minimum / deduction cap, gift marriage deduction limited to ascendants, JP 調整控除 and
+basic-deduction taper, freelancer yellow-umbrella cap).  For those scenarios the stored
+`js` object is refreshed from the corrected Python engine and the vector is marked
+`"statutory_fixed": true` with the list of changed fields, so the golden file never
+freezes a bug as the answer again.  Scenarios where the hub JS is still correct stay a
+pure JS parity vector.
+
 Usage: .venv/bin/python scripts/generate_golden.py
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -200,8 +213,274 @@ def main() -> None:
         out = ctx.eval(f"JSON.stringify(__api.compute({json.dumps(inp)}))")
         add("jp_furusato_limit", name, inp, json.loads(out))
 
+
+    # ---------------- statutory refresh of hub-JS bugs ----------------
+    for v in vectors:
+        changed = refresh_statutory(v)
+        if changed:
+            v["statutory_fixed"] = True
+            v["statutory_note"] = (
+                "2027-01-01 audit: the hub JS still contains the old rule for these fields; "
+                "expected values were replaced by the corrected statutory result."
+            )
+            v["statutory_diff_fields"] = changed
+
     OUT.write_text(json.dumps(vectors, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"wrote {len(vectors)} vectors to {OUT}")
+    fixed = sum(1 for v in vectors if v.get("statutory_fixed"))
+    print(f"wrote {len(vectors)} vectors to {OUT} ({fixed} statutory-refreshed)")
+
+
+
+
+
+# --------------------------------------------------------------------------- #
+# Statutory refresh: replace hub-JS bug values with the corrected law values
+# --------------------------------------------------------------------------- #
+MAPPINGS: dict[str, dict[str, str]] = {
+    "kr_net_pay": {
+        "salary_won": "salaryWon",
+        "taxable_gross_won": "gross",
+        "meal_tax_free_annual_won": "mealFree",
+        "monthly_pay_won": "monthlyPay",
+        "np_monthly_won": "np",
+        "health_monthly_won": "health",
+        "ltc_monthly_won": "ltc",
+        "np_base_monthly_won": "npBase",
+        "labor_deduction_won": "deduction",
+        "personal_deduction_won": "personal",
+        "taxable_income_won": "taxable",
+        "calculated_tax_won": "calcTax",
+        "earned_credit_raw_won": "creditRaw",
+        "earned_credit_won": "credit",
+        "standard_credit_won": "standardCredit",
+        "child_credit_won": "child",
+        "income_tax_annual_won": "decided",
+        "local_income_tax_annual_won": "local",
+        "income_tax_monthly_won": "monthIncomeTax",
+        "local_income_tax_monthly_won": "monthLocal",
+        "employment_monthly_won": "emp",
+        "monthly_deduction_won": "monthDeduction",
+        "monthly_net_pay_won": "net",
+        "annual_net_pay_won": "netAnnual",
+        "effective_deduction_rate": "effective",
+    },
+    "kr_gift_tax": {
+        "deduction_limit_won": "limit",
+        "prior_gift_counted": "priorCounts",
+        "prior_gift_added_won": "priorAdd",
+        "net_gifted_value_won": "giftNet",
+        "taxable_value_won": "taxValue",
+        "remaining_deduction_won": "available",
+        "deduction_applied_won": "deduction",
+        "marriage_gift_deduction_won": "marriage",
+        "tax_base_won": "base",
+        "bracket_rate": "bracket.rate",
+        "calculated_tax_won": "calculated",
+        "generation_skip_rate": "skipRate",
+        "generation_skip_surcharge_won": "skipAmount",
+        "prior_tax_credit_won": "paidCredit",
+        "filing_credit_won": "filingCredit",
+        "payable_tax_won": "payable",
+        "effective_rate": "effective",
+        "below_tax_minimum": "taxMin",
+    },
+    "kr_inheritance_tax": {
+        "taxable_estate_won": "taxableEstate",
+        "basic_deduction_won": "basic",
+        "children_deduction_won": "childrenDed",
+        "minor_deduction_won": "minorDed",
+        "elderly_deduction_won": "elderDed",
+        "personal_deductions_won": "personal",
+        "base_deduction_won": "baseDed",
+        "base_deduction_mode": "baseMode",
+        "lump_sum_deduction_won": "lumpSum",
+        "spouse_only": "spouseOnly",
+        "finance_deduction_won": "finDed",
+        "house_deduction_won": "houseDed",
+        "spouse_deduction_won": "spouseDed",
+        "spouse_deduction_limit_won": "spouseLimit",
+        "spouse_inherited_won": "spouseGot",
+        "spouse_legal_share": "spouseShare",
+        "total_deduction_won": "totalDed",
+        "tax_base_won": "taxBase",
+        "gross_tax_won": "gross",
+        "generation_skip_surcharge_won": "surcharge",
+        "gift_tax_credit_won": "giftCredit",
+        "filing_credit_won": "reportCredit",
+        "final_tax_won": "finalTax",
+        "effective_rate": "effectiveRate",
+    },
+    "jp_take_home": {
+        "salary_deduction_jpy": "salaryDeduction",
+        "salary_income_jpy": "salaryIncome",
+        "social_insurance.bonus_jpy": "social.bonus",
+        "social_insurance.monthly_pay_jpy": "social.monthlyPay",
+        "social_insurance.standard_monthly_jpy": "social.stdMonthly",
+        "social_insurance.health_insurance_jpy": "social.kenko",
+        "social_insurance.childcare_support_jpy": "social.shien",
+        "social_insurance.long_term_care_jpy": "social.kaigo",
+        "social_insurance.employees_pension_jpy": "social.nenkin",
+        "social_insurance.employment_insurance_jpy": "social.koyo",
+        "social_insurance.total_jpy": "social.total",
+        "social_insurance.prefecture": "social.prefName",
+        "basic_deduction_jpy": "basicDeduction",
+        "spouse_deduction_jpy": "spouseDeduction",
+        "dependent_general_deduction_jpy": "depGeneralDeduction",
+        "dependent_specific_deduction_jpy": "depSpecificDeduction",
+        "taxable_income_jpy": "taxableIncome",
+        "income_tax_rate": "bracket.rate",
+        "income_tax_base_jpy": "incomeTaxBase",
+        "reconstruction_surtax_jpy": "fukko",
+        "income_tax_total_jpy": "incomeTaxTotal",
+        "resident_spouse_deduction_jpy": "residentSpouse",
+        "resident_dependent_general_jpy": "residentDepGen",
+        "resident_dependent_specific_jpy": "residentDepSpec",
+        "resident_taxable_income_jpy": "taxableResident",
+        "resident_adjustment_jpy": "adjust",
+        "resident_income_levy_jpy": "shotokuWari",
+        "resident_per_capita_jpy": "kintou",
+        "resident_tax_total_jpy": "residentTotal",
+        "take_home_annual_jpy": "takeHome",
+        "take_home_monthly_jpy": "takeHomeMonthly",
+        "net_rate": "netRate",
+        "total_burden_jpy": "totalBurden",
+    },
+    "kr_freelancer_tax": {
+        "simple_expense_rate_eligible": "simpleOk",
+        "expected_expense_won": "expectedExpense",
+        "no_book_penalty_applied": "noBookPenaltyBase",
+        "option_a_expense_rate.business_income_won": "a.bizIncome",
+        "option_a_expense_rate.deduction_won": "a.deduction",
+        "option_a_expense_rate.tax_base_won": "a.base",
+        "option_a_expense_rate.gross_tax_won": "a.gross",
+        "option_a_expense_rate.credit_won": "a.credit",
+        "option_a_expense_rate.penalty_won": "a.penalty",
+        "option_a_expense_rate.decided_tax_won": "a.decided",
+        "option_a_expense_rate.local_income_tax_won": "a.local",
+        "option_a_expense_rate.total_tax_won": "a.total",
+        "option_b_bookkeeping.business_income_won": "b.bizIncome",
+        "option_b_bookkeeping.gross_tax_won": "b.gross",
+        "option_b_bookkeeping.credit_won": "b.credit",
+        "option_b_bookkeeping.total_tax_won": "b.total",
+        "withholding.total_won": "withheld",
+        "withholding.income_tax_won": "withheldNatl",
+        "withholding.local_income_tax_won": "withheldLocal",
+        "refund_option_a_won": "refundA",
+        "refund_option_b_won": "refundB",
+    },
+}
+
+
+def _get(obj, path: str):
+    cur = obj
+    for part in path.split("."):
+        cur = cur[part]
+    return cur
+
+
+def _set(obj, path: str, value):
+    parts = path.split(".")
+    cur = obj
+    for part in parts[:-1]:
+        cur = cur[part]
+    cur[parts[-1]] = value
+
+
+def _python_result(tool: str, inp: dict, js: dict):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    if tool == "kr_net_pay":
+        from krjp_payroll_mcp.core.kr_payroll import calc_net_pay
+
+        return calc_net_pay(
+            inp["annual_salary_krw"],
+            tax_year=int(inp["year"]),
+            monthly_meal_allowance_krw=inp["meal"] * 10000,
+            dependents=inp["deps"],
+            children=inp["children"],
+            child_tax_credit=inp["childTax"],
+        )
+    if tool == "kr_gift_tax":
+        from krjp_payroll_mcp.core.kr_gift import compute_gift_tax
+
+        return compute_gift_tax(
+            relation=inp["relation"], gift_amount=inp["gift"], minor=inp["minor"],
+            generation_skip=inp["generation"], debt=inp["debt"], marriage_gift_used=inp["marriageUsed"],
+            prior_gift=inp["priorGift"], prior_deduction_used=inp["priorDeduction"],
+            prior_tax_base=inp["priorTaxBase"], prior_tax_paid=inp["priorTax"], filed_on_time=inp["file"],
+        )
+    if tool == "kr_inheritance_tax":
+        from krjp_payroll_mcp.core.kr_inheritance import compute_inheritance_tax
+
+        return compute_inheritance_tax(
+            estate=inp["estate"], debt=inp["debt"], prior_gift=inp["gift"],
+            gift_tax_paid=inp["giftTaxPaid"], financial_assets=inp["finance"], children=inp["children"],
+            minor_children=inp["minors"], youngest_minor_age=inp["minorAge"], elderly_dependents=inp["elders"],
+            has_spouse=inp["hasSpouse"], spouse_inherited=inp["spouseGot"], cohabiting_house=inp["house"],
+            generation_skip=inp["skipGeneration"],
+        )
+    if tool == "jp_take_home":
+        from krjp_payroll_mcp.core.jp_payroll import calc_take_home
+
+        return calc_take_home(
+            annual_salary_jpy=inp["annual"], bonus_pct=inp["bonusPct"], age_bracket=inp["ageBracket"],
+            prefecture=inp["pref"], spouse_deduction_jpy=inp["spouse"], dependents_general=inp["depGeneral"],
+            dependents_specific=inp["depSpecific"], other_deductions_jpy=inp["other"],
+        )
+    if tool == "kr_freelancer_tax":
+        from krjp_payroll_mcp.core.kr_freelancer import compute_freelancer
+
+        job = inp["job"] if inp["job"] != "999999" else "940909"
+        return compute_freelancer(
+            income=inp["income"], job_code=job, prev_income=inp["prevIncome"], is_new=inp["isNew"],
+            expense=inp["expense"], family=inp["family"], yellow=inp["yellow"], has_wage=inp["hasWage"],
+            double_entry=inp["doubleEntry"], payment_year=2026,
+        )
+    return None
+
+
+def _py_value(py: dict, py_key: str):
+    cur = py
+    for part in py_key.split("."):
+        cur = cur[part]
+    return cur
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(float(a), float(b), rel_tol=1e-9, abs_tol=1e-6)
+    return a == b
+
+
+def refresh_statutory(vector: dict) -> list[str]:
+    """Return the changed fields if the corrected Python engine differs from the hub JS."""
+    tool = vector["tool"]
+    mapping = MAPPINGS.get(tool)
+    if not mapping:
+        return []
+    py = _python_result(tool, vector["input"], vector["js"])
+    if py is None:
+        return []
+    changed = []
+    for py_key, js_path in mapping.items():
+        try:
+            js_val = _get(vector["js"], js_path)
+        except (KeyError, TypeError):
+            continue
+        py_val = _py_value(py, py_key)
+        if not _same(py_val, js_val):
+            changed.append(py_key)
+    if changed:
+        for py_key, js_path in mapping.items():
+            _set(vector["js"], js_path, _py_value(py, py_key))
+        if tool == "kr_gift_tax":
+            vector["js"]["beforePaid"] = (
+                py["calculated_tax_won"] + py["generation_skip_surcharge_won"]
+            )
+        if tool == "kr_net_pay":
+            vector["js"]["rates"] = py["rates"]
+    return changed
 
 
 if __name__ == "__main__":

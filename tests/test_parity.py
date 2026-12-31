@@ -1,8 +1,13 @@
-"""Parity tests: every Python engine must reproduce the hub's original JavaScript calculator.
+"""Golden-vector tests: every Python engine must reproduce the hub's JavaScript calculator.
 
 The golden vectors in tests/golden_vectors.json were produced by scripts/generate_golden.py,
 which runs the original browser JS (deploy/jeolse-etf-hub/tools/*, deploy/neminiss.github.io/jp/tools/*)
 under quickjs. No Node or hub files are needed to run these tests.
+
+Where the 2027-01-01 audit found a statutory bug in the hub JS itself, the generator replaced
+that vector's expected values with the corrected statutory result and marked it
+``"statutory_fixed": true`` (see scripts/generate_golden.py "Statutory refresh"). Those
+vectors are regression locks on the corrected law values, not JS parity.
 """
 
 from __future__ import annotations
@@ -90,7 +95,10 @@ def test_kr_net_pay_parity():
             child_tax_credit=i["childTax"],
         )
         check_mapping(py, js, mapping, v["scenario"])
-        if i["year"] == "2026":
+        if v.get("statutory_fixed"):
+            # corrected statutory values (insurance-premium deduction, 2027 employment rate)
+            check_mapping(py, js, emp_dependent, v["scenario"])
+        elif i["year"] == "2026":
             check_mapping(py, js, emp_dependent, v["scenario"])
         else:
             # 2027: the hub's 2027 row still used the 2026 employment rate (0.9%); the

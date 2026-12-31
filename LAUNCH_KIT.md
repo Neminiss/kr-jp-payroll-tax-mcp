@@ -15,7 +15,7 @@ with 2027 rates live from day one and every answer carrying its statutory source
 - MCPize slug: `kr-jp-payroll-tax` → listing URL expected `https://mcpize.com/mcp/kr-jp-payroll-tax`
 - Repo: `https://github.com/neminiss/kr-jp-payroll-tax-mcp` (prepared locally, not pushed)
 - Icon: `assets/icon-512.png` · Screenshots: `assets/screenshot-offer.png`,
-  `assets/screenshot-freelancer.png`
+  `assets/screenshot-freelancer.png` (regenerated 2027-01-01 with the corrected net-rate percentages)
 
 ## 2. Why this niche (decision record)
 
@@ -35,7 +35,7 @@ asset; porting them took the risk out of the build and lets the MCP server promi
 
 - **Name (max ~40 chars)**: `KR·JP Payroll & Tax Engine`
 - **Slug / server id**: `kr-jp-payroll-tax`
-- **Tagline (≤80 chars)**: `Korea & Japan payroll and tax math for AI agents — 2027 rates, sources included`
+- **Tagline (≤80 chars)**: `Korea & Japan payroll and tax math for AI agents — Korea 2027 · Japan 令和8年 rates, sources included`
 - **Category**: Finance (secondary: HR / Business)
 - **Tags**: `tax`, `payroll`, `korea`, `japan`, `salary`, `severance`, `hr`, `finance`, `tax-calculator`, `2027`
 - **Icon**: `assets/icon-512.png` (512×512 PNG)
@@ -45,34 +45,43 @@ asset; porting them took the risk out of the build and lets the MCP server promi
 
 > Deterministic Korea + Japan payroll & tax calculators for agents: net pay, severance, freelancer withholding (2.2% from 2027), gift/inheritance, housing CGT, furusato nozei, KR-vs-JP offers.
 
-**Long description (listing body)**
+**Long description (listing body)** — revised 2027-01-01 (audit P0-6, P1-12, P1-13)
 
 > **Payroll and tax math an AI agent can trust — for Korea and Japan.**
 >
-> Ask in plain language; the agent calls one tool and gets exact numbers, the basis year and the
-> statute behind them. No LLM is called at runtime, nothing is scraped, no API key is needed.
+> Ask in plain language; the agent calls one tool and gets the numbers, the basis year and the
+> statute behind them. No LLM is called at runtime, nothing is scraped, and **no third-party tax or
+> payroll API key is needed** — you connect with your own MCPize account/API key (or OAuth), which
+> the MCPize gateway uses to authenticate every call.
 >
-> **Free tools**
+> **Plans**: **Free** — 100 calls/month, the 5 free tools. **PRO** — $9/month (or $86/year, 20%
+> off): 2,000 calls/month, all 11 tools, rate limit 100/min, $0.01 per call beyond the 2,000
+> included calls (soft limit — you are only billed for actual overage).
+>
+> **Free tools (5)**
 > - `kr_net_pay` — Korean take-home pay: 4 insurances, income tax, local tax, monthly & annual net (meal allowance, dependents, child credit).
 > - `kr_social_insurance` — the four insurances for a monthly wage, employee **and** employer side.
 > - `jp_take_home` — Japanese take-home: 協会けんぽ health by prefecture, 介護, 子ども・子育て支援金, 厚生年金, 雇用保険, 所得税+復興, 住民税.
 > - `jp_furusato_limit` — ふるさと納税 donation limit and deduction breakdown.
 > - `kr_jp_statutory_rates` — every rate, cap and effective date used, ready to quote.
 >
-> **PRO tools**
+> **[PRO] tools (6 — PRO plan required; also marked `[PRO]` on each tool card)**
 > - `kr_severance_pay` — 퇴직금 with 통상임금 floor, retirement income tax, 14-day deadline, late interest, IRP rule.
 > - `kr_freelancer_tax` — withholding **2.2% for payments from 2027-01-01** (still 3.3% for medical/insurance/door-to-door/delivery) + May expense-rate vs bookkeeping settlement.
 > - `kr_gift_tax` / `kr_inheritance_tax` — deductions, 10-year aggregation, 세대생략 surcharge, credits.
-> - `kr_housing_capital_gains` — 1-house exemption, long-term deduction (incl. 2028 rule), short-term rates, multi-house surcharge, relocation relief.
-> - `kr_jp_offer_comparison` — **one call compares a Seoul offer and a Tokyo offer**: employee net, employer social insurance, severance accrual, total employer cost, optional FX conversion.
+> - `kr_housing_capital_gains` — 1-house exemption (incl. the 2-year residence rule for regulated-area purchases), long-term deduction (incl. 2028 rule), short-term rates, multi-house surcharge, relocation relief.
+> - `kr_jp_offer_comparison` — **one call compares a Seoul offer and a Tokyo offer**: employee net, employer social insurance (incl. 子ども・子育て拠出金 0.36%), severance accrual, total employer cost, optional FX conversion.
 >
 > **Who it is for**: HR/EOR and global-payroll teams, fintech and HR-tech developers, accountants'
 > assistants, relocation and offer-comparison workflows, and anyone using Claude/ChatGPT to run
 > Korea or Japan numbers.
 >
-> **2027 ready**: Korean national pension 5.0%, long-term care 13.90%, employment insurance 2.0%,
-> business-income withholding 3.3% → 2.2%; Japan 令和8年 rates (東京 9.85%, 介護 1.62%, 支援金 0.23%,
-> 厚生年金 18.3%, 雇用保険 5/1,000 worker · 8.5/1,000 employer, new 給与所得控除 min ¥740,000).
+> **Basis years — Korea 2027 · Japan 令和8年 (2026)**. Korea: national pension 5.0%, long-term care
+> 13.90%, employment insurance 2.0%, business-income withholding 3.3% → 2.2% for payments from
+> 2027-01-01. Japan: 令和8年 rates (東京 9.85%, 介護 1.62%, 支援金 0.23%, 厚生年金 18.3%, 雇用保険
+> 5/1,000 worker · 8.5/1,000 employer, 給与所得控除 min ¥740,000); 令和9年度 (2027) social insurance
+> rates will be updated as announced (協会けんぽ from March 2027, 雇用保険 from April 2027, pension
+> ceiling from September 2027).
 >
 > Every response includes `basis_year`, `sources` and a "not tax advice" disclaimer. Estimates only —
 > confirm with a licensed professional before filing.

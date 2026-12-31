@@ -6,7 +6,7 @@ Legal basis
 -----------
 * 근로자퇴직급여 보장법 제8조: 1년 이상 계속근로 + 주 15시간 이상 → 30일분 이상의 평균임금.
 * 근로기준법 시행령 제2조: 평균임금 = 퇴직 전 3개월 임금 총액 ÷ 그 기간의 일수.
-* 근로기준법 제18조·제20조: 통상임금이 평균임금보다 높으면 통상임금으로 (하한).
+* 근로기준법 제2조 제2항: 평균임금이 통상임금보다 적으면 통상임금을 평균임금으로 (하한).
 * 소득세법 제48조·제55조: 근속연수공제, 환산급여, 환산급여공제, 기본세율 8구간.
 * 근로자퇴직급여 보장법 제9조: 퇴직일부터 14일 이내 지급, 지연 시 연 20% 이자.
 """
@@ -148,7 +148,10 @@ def compute_severance(
     use_ordinary = ordinary_daily > avg_daily
     applied_daily = math.ceil(max(avg_daily, ordinary_daily) * 100) / 100
 
-    eligible = days >= 365 and weekly >= 15
+    # "1 year or more of continuous service" is counted on the calendar, not as 365 days:
+    # 2024-01-01 ~ 2024-12-30 (leap year, 365 days inclusive) is still short of one year.
+    one_year_after_hire = add_months_clamped(hire_ms, 12)
+    eligible = retire_ms >= one_year_after_hire and weekly >= 15
     severance = js_round(applied_daily * 30 * days / 365) if eligible else 0
 
     years = tax_service_years(hire_ms, retire_ms)
@@ -177,6 +180,7 @@ def compute_severance(
         "ordinary_wage_applied": use_ordinary,
         "applied_daily_wage_won": applied_daily,
         "eligible": eligible,
+        "eligible_from_date": iso_date(one_year_after_hire),
         "severance_pay_won": severance,
         "tax": tax,
         "net_after_tax_won": severance - tax["total_won"],

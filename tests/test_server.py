@@ -29,6 +29,9 @@ from krjp_payroll_mcp.server import mcp
 ROOT = Path(__file__).resolve().parents[1]
 SRC = str(ROOT / "src")
 
+# In-process and stdio tests run in explicit local open mode (no PRO_PLAN_ID configured).
+os.environ.setdefault("ALLOW_OPEN_MODE", "1")
+
 ALL_TOOLS = {
     "kr_jp_statutory_rates",
     "kr_net_pay",
@@ -185,6 +188,9 @@ def _server_env(port: int, **extra: str) -> dict[str, str]:
     env["HOST"] = "127.0.0.1"
     env.pop("PRO_PLAN_ID", None)
     env.pop("TEAM_PLAN_ID", None)
+    env.pop("ALLOW_OPEN_MODE", None)
+    env.pop("MCP_OPEN_MODE", None)
+    env.pop("K_SERVICE", None)
     env.update(extra)
     return env
 
@@ -241,10 +247,46 @@ async def test_http_streamable_server_and_plan_gating():
                 res = await client.call_tool(name, SAMPLE_CALLS[name])
                 assert res.data["ok"] is True, name
 
-        # TEAM plan id is accepted too
-        async with Client(StreamableHttpTransport(url, headers={"X-MCPize-Plan-ID": "team-plan-xyz"})) as client:
+        # TEAM plan id + user id is accepted too
+        async with Client(
+            StreamableHttpTransport(
+                url, headers={"X-MCPize-Plan-ID": "team-plan-xyz", "X-MCPize-User-ID": "u-3"}
+            )
+        ) as client:
             res = await client.call_tool("kr_gift_tax", SAMPLE_CALLS["kr_gift_tax"])
             assert res.data["ok"] is True
+
+        # plan id without user id is refused (official example checks both headers)
+        async with Client(StreamableHttpTransport(url, headers={"X-MCPize-Plan-ID": "pro-plan-abc"})) as client:
+            with pytest.raises(ToolError):
+                await client.call_tool("kr_gift_tax", SAMPLE_CALLS["kr_gift_tax"])
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+async def test_http_hosted_without_plan_ids_is_fail_closed():
+    """K_SERVICE (hosted) without PRO_PLAN_ID must refuse PRO tools instead of failing open."""
+    port = _free_port()
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "krjp_payroll_mcp.server"],
+        cwd=str(ROOT),
+        env=_server_env(port, K_SERVICE="kr-jp-payroll-tax", ALLOW_OPEN_MODE="1"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        await asyncio.to_thread(_wait_health, port)
+        url = f"http://127.0.0.1:{port}/mcp"
+        async with Client(StreamableHttpTransport(url)) as client:
+            free = await client.call_tool("kr_net_pay", {"annual_salary_krw": 60_000_000})
+            assert free.data["ok"] is True
+            with pytest.raises(ToolError) as err:
+                await client.call_tool("kr_gift_tax", SAMPLE_CALLS["kr_gift_tax"])
+            assert "PRO" in str(err.value)
     finally:
         proc.terminate()
         try:
@@ -258,6 +300,8 @@ async def test_stdio_server_subprocess():
     env["PYTHONPATH"] = SRC
     env.pop("PRO_PLAN_ID", None)
     env.pop("TEAM_PLAN_ID", None)
+    env["ALLOW_OPEN_MODE"] = "1"
+    env.pop("K_SERVICE", None)
     transport = StdioTransport(
         command=sys.executable,
         args=["-m", "krjp_payroll_mcp.server", "--stdio"],
@@ -272,3 +316,77 @@ async def test_stdio_server_subprocess():
         data = res.data
         assert data["ok"] is True
         assert data["result"]["withholding"]["total_won"] == 1_320_000
+
+
+async def test_freelancer_basis_year_follows_payment_year():
+    async with Client(mcp) as client:
+        r26 = (await client.call_tool("kr_freelancer_tax", {"gross_income_krw": 60_000_000, "payment_year": 2026})).data
+        r27 = (await client.call_tool("kr_freelancer_tax", {"gross_income_krw": 60_000_000, "payment_year": 2027})).data
+        assert r26["basis_year"] == 2026 and r27["basis_year"] == 2027
+        assert r27["result"]["expense_rate_basis_year"] == 2025
+        assert r27["result"]["withholding"]["total_rate"] == pytest.approx(0.022)
+        assert "2025년 귀속" in " ".join(r27["notes"])
+
+
+async def test_pro_tool_descriptions_are_marked():
+    from krjp_payroll_mcp.access import PRO_TOOLS
+
+    async with Client(mcp) as client:
+        tools = await client.list_tools()
+        for t in tools:
+            assert t.description.startswith("[PRO] ") == (t.name in PRO_TOOLS), t.name
+        assert "South Korea (2027 rates)" in (mcp.instructions or "")
+        assert "令和8年 / 2026 rates" in (mcp.instructions or "")
+
+
+async def test_schema_bounds_for_new_inputs():
+    async with Client(mcp) as client:
+        with pytest.raises(ToolError):
+            await client.call_tool("jp_furusato_limit", {"annual_salary_jpy": 6_000_000, "donation_jpy": 10**320})
+        with pytest.raises(ToolError):
+            await client.call_tool("kr_freelancer_tax", {"gross_income_krw": 60_000_000, "payment_year": 1990})
+        with pytest.raises(ToolError):
+            await client.call_tool("kr_freelancer_tax", {"gross_income_krw": 60_000_000, "payment_year": 2099})
+        with pytest.raises(ToolError):
+            await client.call_tool(
+                "kr_jp_offer_comparison",
+                {"kr_annual_salary_krw": 90_000_000, "jp_annual_salary_jpy": 8_000_000, "jpy_krw_per_100": 0},
+            )
+        with pytest.raises(ToolError):
+            await client.call_tool("jp_take_home", {"annual_salary_jpy": 6_000_000, "prefecture": "x" * 100})
+        with pytest.raises(ToolError):
+            await client.call_tool("jp_take_home", {"annual_salary_jpy": 6_000_000, "prefecture": "京"})
+
+
+async def test_new_inputs_flow_through_the_tools():
+    async with Client(mcp) as client:
+        h = (await client.call_tool(
+            "kr_housing_capital_gains",
+            {
+                "sale_price_krw": 1_000_000_000,
+                "acquisition_price_krw": 600_000_000,
+                "acquisition_date": "2025-11-01",
+                "sale_date": "2027-11-02",
+                "residence_years": 0,
+                "houses_owned": 1,
+                "adjusted_area": True,
+                "acquired_in_adjusted_area": True,
+            },
+        )).data
+        assert h["result"]["tax_exempt_one_house"] is False
+        assert h["result"]["exemption_blocked_reason"] == "residence_under_2_years"
+        assert h["basis_year"] == 2027
+        assert any("Exemption denied" in n for n in h["notes"])
+
+        i = (await client.call_tool(
+            "kr_inheritance_tax",
+            {"estate_krw": 2_000_000_000, "children": 2, "minor_children_ages": [5, 15]},
+        )).data
+        assert i["result"]["minor_deduction_won"] == 180_000_000
+
+        c = (await client.call_tool(
+            "kr_jp_offer_comparison",
+            {"kr_annual_salary_krw": 90_000_000, "jp_annual_salary_jpy": 8_000_000, "jpy_krw_per_100": 950.5},
+        )).data
+        assert c["result"]["comparison"]["jpy_krw_per_100"] == 950.5
+        assert 0.5 < c["result"]["kr"]["employee_net_rate"] < 1

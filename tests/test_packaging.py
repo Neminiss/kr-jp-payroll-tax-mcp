@@ -91,3 +91,52 @@ def test_privacy_policy_has_contact_and_no_data_statement():
     assert "deathyo3@gmail.com" in text
     assert "does not store" in text or "keeps no user data" in text
     assert re.search(r"Last updated: 2027-01-01", text)
+
+
+def test_market_copy_has_no_stale_claims():
+    launch = (ROOT / "LAUNCH_KIT.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    manifest = (ROOT / "mcpize.yaml").read_text(encoding="utf-8")
+    for text in (launch, readme, manifest):
+        assert "no API key is needed" not in text
+        assert "2027 ready" not in text
+    # auth wording: MCPize key/OAuth required, no third-party tax API key
+    assert "no third-party tax or" in launch and "MCPize account/API key" in launch
+    # country-specific basis years, not a blanket "2027 rates"
+    assert "Korea 2027" in launch and "令和8年 (2026)" in launch
+    assert "Korea 2027 rates" in manifest and "令和8年 (2026) rates" in manifest
+    # overage and [PRO] marking disclosed
+    assert "$0.01 per call" in launch and "[PRO] tools (6" in launch
+    assert "0.36%" in launch  # 子ども・子育て拠出金
+    # current test count (audit P2-8: docs said 45)
+    assert "45 tests" not in readme and "45 unit" not in readme
+    assert "88 tests" in readme
+
+
+def test_dockerfile_pins_base_images():
+    text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "uv:latest" not in text and "python:3.13-slim\n" not in text
+    assert "FROM python:3.13-slim@sha256:" in text
+    assert "ghcr.io/astral-sh/uv@sha256:" in text
+
+
+def test_privacy_policy_korean_transfer_notice_and_repo_case():
+    text = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+    assert "국외 이전" in text and "이전받는 자" in text and "보유 기간" in text
+    assert "Supabase" in text and "Cloud Run" in text
+    assert "github.com/Neminiss/kr-jp-payroll-tax-mcp" in text
+    assert "github.com/neminiss" not in text
+    # error responses: disclaimer note documented (tool errors carry their own message)
+    assert "not tax" in text.lower() or "not tax," in text
+
+
+def test_golden_vectors_document_statutory_fixes():
+    import json
+
+    vectors = json.loads((ROOT / "tests" / "golden_vectors.json").read_text(encoding="utf-8"))
+    fixed = [v for v in vectors if v.get("statutory_fixed")]
+    tools = {v["tool"] for v in fixed}
+    # the 2027-01-01 audit fixes that changed hub-JS outputs are locked as statutory vectors
+    assert {"kr_net_pay", "kr_gift_tax", "kr_inheritance_tax", "jp_take_home"} <= tools
+    for v in fixed:
+        assert v.get("statutory_diff_fields") and v.get("statutory_note")

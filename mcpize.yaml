@@ -6,7 +6,8 @@ description: |
   KR·JP Payroll & Tax Engine — deterministic Korea and Japan payroll/tax calculators for
   AI agents: take-home pay, 4 insurances, severance, freelancer withholding, gift and
   inheritance tax, housing capital gains tax, furusato nozei limits, and a Korea-vs-Japan
-  offer comparison. 2027 rates live; no LLM calls at runtime.
+  offer comparison. Korea 2027 rates · Japan 令和8年 (2026) rates; no LLM calls at
+  runtime, no third-party API keys (callers authenticate with their MCPize key/OAuth).
 
 runtime: python
 entry: src/krjp_payroll_mcp/server.py
@@ -25,4 +26,5 @@ configSchema:
 #   PRO_PLAN_ID  = the UUID of the PRO plan (copy from Grow → Monetize → Copy plan ID)
 #                  Comma-separated IDs are accepted, e.g. "pro-uuid,team-uuid".
 #   TEAM_PLAN_ID = optional second plan UUID accepted for PRO tools.
-# While neither variable is set, every tool is open (useful before the plans exist).
+# Fail-closed: if neither variable is set, PRO tools are refused (never silently opened).
+# Local stdio/self-hosting needs ALLOW_OPEN_MODE=1 (ignored on hosted K_SERVICE or with plan IDs).

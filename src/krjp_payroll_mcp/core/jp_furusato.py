@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 
+from .jp_payroll import basic_deduction_income, resident_basic_deduction
 from .num import clamp
 
 RULES = {
@@ -60,29 +61,13 @@ def salary_income(salary: float) -> float:
 
 
 def income_base_deduction(total_income: float) -> float:
-    if total_income <= 4_890_000:
-        return 1_040_000
-    if total_income <= 6_550_000:
-        return 670_000
-    if total_income <= 23_500_000:
-        return 620_000
-    if total_income <= 24_000_000:
-        return 480_000
-    if total_income <= 24_500_000:
-        return 320_000
-    if total_income <= 25_000_000:
-        return 160_000
-    return 0
+    """Shared with jp_payroll (令和8年分 基礎控除, 2,350万円超は逓減)."""
+    return basic_deduction_income(total_income)
 
 
 def resident_base_deduction(total_income: float) -> float:
-    if total_income <= 24_000_000:
-        return 430_000
-    if total_income <= 24_500_000:
-        return 290_000
-    if total_income <= 25_000_000:
-        return 150_000
-    return 0
+    """Shared with jp_payroll (住民税 基礎控除, 2,400万円超は逓減)."""
+    return resident_basic_deduction(total_income)
 
 
 def income_tax_rate(taxable: float) -> float:
@@ -155,7 +140,15 @@ def compute_furusato_limit(
     limit = math.floor(limit_raw / 1000) * 1000
 
     entered = donation_jpy is not None
-    donation = max(0.0, float(donation_jpy)) if entered else float(limit)
+    if entered:
+        try:
+            donation = float(donation_jpy)
+        except (OverflowError, ValueError, TypeError) as exc:
+            raise ValueError("donation_jpy must be a finite number up to 1e11") from exc
+        if not math.isfinite(donation) or donation < 0 or donation > 1e11:
+            raise ValueError("donation_jpy must be between 0 and 1e11 (100 billion yen)")
+    else:
+        donation = float(limit)
     base = max(0.0, donation - RULES["self_share"])
     income_part = base * tax_rate * RULES["fukko"]
     resident_basic = base * RULES["resident_rate"]

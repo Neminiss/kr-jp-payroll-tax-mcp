@@ -2,8 +2,10 @@
 
 Ported 1:1 from the hub's gift-tax calculator.
 
-Basis: 상속세 및 증여세법 제53조 (증여재산공제), 제56조 (세율), 제57조 (10년 합산),
-제45조의5 (혼인·출산 증여재산공제), 제57조의2 (세대생략 할증 과세), 제69조 (신고세액공제).
+Basis: 상속세 및 증여세법 제53조 (증여재산공제), 제47조 제2항 (10년 합산),
+제53조의2 (혼인·출산 증여재산공제 — 직계존속으로부터 받은 증여에만 적용),
+제56조 (세율), 제55조 제2항 (과세최저한), 제57조 (세대생략 할증 과세),
+제69조 (신고세액공제).
 """
 
 from __future__ import annotations
@@ -78,8 +80,12 @@ def compute_gift_tax(
     available = max(0.0, limit - prior_deduction_used)
     deduction = min(tax_value, available)
 
+    # 혼인·출산 증여재산공제(제53조의2)는 직계존속(부모·조부모)이 증여하는 경우에만 적용된다.
+    marriage_eligible = relation == "ancestor"
     marriage_room = max(0.0, tax_value - deduction)
-    marriage = min(min(marriage_gift_used, MARRIAGE_CAP), marriage_room)
+    marriage = (
+        min(min(marriage_gift_used, MARRIAGE_CAP), marriage_room) if marriage_eligible else 0.0
+    )
 
     base = max(0.0, tax_value - deduction - marriage)
     calculated = calc_tax(base)
@@ -113,6 +119,8 @@ def compute_gift_tax(
         "remaining_deduction_won": available,
         "deduction_applied_won": deduction,
         "marriage_gift_deduction_won": marriage,
+        "marriage_deduction_eligible": marriage_eligible,
+        "marriage_gift_requested_won": max(0.0, min(marriage_gift_used, MARRIAGE_CAP)),
         "tax_base_won": base,
         "bracket_rate": rate,
         "bracket_quick_deduction_won": nu,

@@ -151,9 +151,9 @@ def make_screenshots() -> None:
         ("Korea | employer cost / year", f"₩{js_round(kr['employer_total_cost']):,}  (incl. severance 1/12 + employer insurances)"),
         ("Japan | gross / year", f"¥{js_round(jp['gross_annual']):,}"),
         ("Japan | employee net / year", f"¥{js_round(jp['employee_net_annual']):,}  ({jp['employee_net_rate'] * 100:.1f}% of gross)"),
-        ("Japan | employer cost / year", f"¥{js_round(jp['employer_total_cost']):,}  (matched insurances + 0.85% + 0.3%)"),
+        ("Japan | employer cost / year", f"¥{js_round(jp['employer_total_cost']):,}  (matched insurances + 0.85% + 0.3% + 0.36% childcare levy)"),
         ("Japan net at ¥100 = ₩950", f"₩{js_round(jp['employee_net_annual'] * 9.5):,}"),
-        ("basis_year", f"KR {kr['basis_year']} · JP {jp['basis_year']}  |  sources attached  |  not tax advice"),
+        ("basis_year", f"KR {kr['basis_year']} · JP 令和8年 (2026)  |  sources attached  |  not tax advice"),
     ]
     render_card(
         "KR·JP Payroll & Tax Engine — offer comparison",
@@ -161,7 +161,7 @@ def make_screenshots() -> None:
         "kr_jp_offer_comparison",
         {"kr_annual_salary_krw": 90000000, "jp_annual_salary_jpy": 8000000, "jpy_krw_per_100": 950},
         lines,
-        "MCP server · 11 tools · 5 free · deterministic, no LLM at runtime · 2027 rates",
+        "MCP server · 11 tools · 5 free · deterministic, no LLM at runtime · Korea 2027 rates · Japan 令和8年 (2026) rates",
         OUT / "screenshot-offer.png",
     )
 
@@ -188,7 +188,7 @@ def make_screenshots() -> None:
         "kr_freelancer_tax",
         {"gross_income_krw": 60000000, "payment_year": 2027, "job_code": "940909"},
         lines,
-        "MCP server · 11 tools · 5 free · deterministic, no LLM at runtime · 2027 rates",
+        "MCP server · 11 tools · 5 free · deterministic, no LLM at runtime · Korea 2027 rates · Japan 令和8年 (2026) rates",
         OUT / "screenshot-freelancer.png",
     )
 

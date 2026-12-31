@@ -1,17 +1,21 @@
 """South Korea — capital gains tax on a house (주택 양도소득세), 2026–2029 rules.
 
-Ported 1:1 from the hub's housing-capital-gains calculator.
+Ported from the hub's housing-capital-gains calculator and corrected against the statutes.
 
-Basis: 소득세법 제89조 (1세대 1주택 비과세, 12억원), 제95조 (장기보유특별공제, 2028년
-장기거주 소득공제 전환 반영), 제104조 (세율·단기보유·다주택 중과), 제103조 (기본공제),
-지방소득세법 (개인지방소득세 10%).
+Basis: 소득세법 제89조 (1세대 1주택 비과세, 12억원) 및 같은 법 시행령 제154조 (2017-08-03
+이후 조정대상지역에서 취득한 주택은 2년 이상 거주해야 비과세), 제95조 (장기보유특별공제,
+2028년 장기거주 소득공제 전환 반영), 제104조 제8항·부칙 제14조 제2항 (다주택 중과:
+2026.5.10~12.31 양도 +5/+10%p, 2027 +5/+10%p, 2028 +10/+15%p, 2029~ +20/+30%p),
+제103조 (기본공제 250만원, 2027-01-01 이후 1세대 1주택 10년 이상 거주·양도가 30억 이하
+2,500만원), 조세특례제한법 제71조의3 (이주감면), 지방소득세법 (개인지방소득세 10%).
 """
 
 from __future__ import annotations
 
 import math
+from datetime import date
 
-from .num import js_round
+from .num import js_round, ms_to_date
 
 
 def short_won(n: float) -> str:
@@ -36,6 +40,9 @@ RULES = {
     "min_hold_for_lt": 36,
     "min_reside_for_table2": 24,
     "min_hold_step": 24,
+    "min_reside_for_exemption": 24,
+    # 시행령 제154조: 2017-08-03 이후 조정대상지역에서 취득한 주택은 2년 거주 요건
+    "residence_requirement_start_ms": (date(2017, 8, 3) - date(1970, 1, 1)).days * 86_400_000,
 }
 
 BRACKETS = [
@@ -138,9 +145,25 @@ def compute_housing_cgt(
     residence_years: float = 0,
     houses_owned: int = 1,
     adjusted_area: bool = False,
-    transfer_year: str = "2027",
+    acquired_in_adjusted_area: bool = False,
+    transfer_year: str | None = None,
     relief: str = "none",
 ) -> dict:
+    # transfer_year follows the sale date (P1-9): 2026, 2027, 2028 or 2029 (2029 = later).
+    if sale_date_ms is not None:
+        sale_year = ms_to_date(sale_date_ms).year
+        if sale_year < 2026:
+            raise ValueError("sale_date year must be 2026 or later (this engine covers 2026–2029+)")
+        derived_year = "2029" if sale_year >= 2029 else str(sale_year)
+        if transfer_year is None:
+            transfer_year = derived_year
+        elif transfer_year != derived_year:
+            raise ValueError(
+                f"transfer_year {transfer_year!r} does not match the sale_date year ({derived_year}); "
+                "omit transfer_year to derive it from sale_date"
+            )
+    elif transfer_year is None:
+        transfer_year = "2027"
     if transfer_year not in MODES:
         raise ValueError("transfer_year must be one of 2026, 2027, 2028, 2029")
     if relief not in RELIEF:
@@ -161,7 +184,34 @@ def compute_housing_cgt(
     reside_months = min(max(0, reside_months), hold_months if hold_months else 480)
     gain = max(0.0, sale_price - acquisition_price - costs)
 
-    is_exempt = is_one_house and hold_months >= RULES["min_hold_step"] and sale_price <= RULES["bissce_limit"] and gain > 0
+    # 시행령 제154조: 취득 당시 조정대상지역(2017-08-03 이후 취득)이면 2년 거주 요건을 갖춰야 비과세.
+    residence_required = (
+        is_one_house
+        and acquired_in_adjusted_area
+        and acq_date_ms is not None
+        and acq_date_ms >= RULES["residence_requirement_start_ms"]
+    )
+    residence_met = (not residence_required) or reside_months >= RULES["min_reside_for_exemption"]
+    if residence_required and not residence_met:
+        exemption_blocked = "residence_under_2_years"
+    elif not is_one_house:
+        exemption_blocked = "not_one_house"
+    elif hold_months < RULES["min_hold_step"]:
+        exemption_blocked = "held_under_2_years"
+    elif sale_price > RULES["bissce_limit"]:
+        exemption_blocked = "sale_price_over_1_2b"
+    elif gain <= 0:
+        exemption_blocked = "no_gain"
+    else:
+        exemption_blocked = None
+
+    is_exempt = (
+        is_one_house
+        and hold_months >= RULES["min_hold_step"]
+        and sale_price <= RULES["bissce_limit"]
+        and gain > 0
+        and residence_met
+    )
     is_high_value = is_one_house and hold_months >= RULES["min_hold_step"] and sale_price > RULES["bissce_limit"]
     high_ratio = (sale_price - RULES["bissce_limit"]) / sale_price if is_high_value else 1.0
     taxable_gain = 0.0 if is_exempt else gain * high_ratio
@@ -202,12 +252,13 @@ def compute_housing_cgt(
         tax = math.floor(base * s_rate)
         applied = f"단기 {js_round(s_rate * 100)}%"
         if adjusted_area and is_multi:
-            full_extra = 0.30 if houses == "3" else 0.20
+            # 단기보유 + 다주택 조정대상지역: 짧은 보유기간 세율과 중과세율(모드별 가산율) 중 큰 쪽
+            full_extra = mode["surcharge3"] if houses == "3" else mode["surcharge2"]
             sur = surcharge_tax(base, full_extra)
             if sur > tax:
                 tax = sur
                 surcharge_extra = full_extra
-                applied = f"중과 +{js_round(full_extra * 100)}%p" if base > 0 else "—"
+                applied = f"단기·중과 비교 +{js_round(full_extra * 100)}%p" if base > 0 else "—"
     elif is_surcharge:
         surcharge_extra = mode["surcharge3"] if houses == "3" else mode["surcharge2"]
         tax = surcharge_tax(base, surcharge_extra)
@@ -243,6 +294,10 @@ def compute_housing_cgt(
         "reside_years": reside_months // 12,
         "gain_won": gain,
         "tax_exempt_one_house": is_exempt,
+        "exemption_blocked_reason": exemption_blocked,
+        "residence_requirement_applied": residence_required,
+        "residence_requirement_met": residence_met,
+        "acquired_in_adjusted_area": bool(acquired_in_adjusted_area),
         "high_value_house": is_high_value,
         "high_value_ratio": high_ratio,
         "taxable_gain_won": taxable_gain,

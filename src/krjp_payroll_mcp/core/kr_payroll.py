@@ -9,6 +9,14 @@ updated for the rates confirmed for 2027:
 * Long-term care: 13.14% of health premium (2026) -> 13.90% (2027, 영 제37003호, 2027-01-01).
 * Employment insurance (unemployment benefit part): 1.8% total (employee 0.9%, 2026)
   -> 2.0% total (employee 1.0%, 대통령령 제37053호, 2027-01-01).
+* Income tax is an annualised year-end settlement estimate.  It compares the two legal
+  routes and keeps the one that costs less (P1-1):
+    (a) 보험료 특별소득공제 (소득세법 제52조) for the employee's health / long-term-care /
+        employment insurance premiums - no 표준세액공제 in that case (제59조의4), or
+    (b) no insurance deduction + 표준세액공제 130,000원.
+* Child tax credit (소득세법 제59조의2①3호): 1 child 250,000 / 2 children 550,000 /
+  3 or more 550,000 + 400,000 for each child over 2 (amended 2026-04-21, in force for
+  tax year 2027; tax year 2026 uses the former 300,000 per child over 2).
 """
 
 from __future__ import annotations
@@ -95,14 +103,20 @@ def tax_credit_limit(gross: float) -> float:
     return max(200_000, 500_000 - (gross - 120_000_000) * 0.5)
 
 
-def child_credit(children: int) -> float:
+def child_credit(children: int, tax_year: int = 2027) -> float:
+    """소득세법 제59조의2①3호 자녀세액공제.
+
+    3명 이상: 연 55만원 + 2명을 초과하는 1명당 연 40만원 (2026-04-21 개정, 2027 귀속분부터).
+    2026 귀속분은 종전 30만원.
+    """
     if children <= 0:
         return 0
     if children == 1:
         return 250_000
     if children == 2:
         return 550_000
-    return 550_000 + (children - 2) * 300_000
+    per_child = 400_000 if tax_year >= 2027 else 300_000
+    return 550_000 + (children - 2) * per_child
 
 
 def calc_net_pay(
@@ -135,15 +149,44 @@ def calc_net_pay(
     deduction = labor_deduction(gross)
     personal = 1_500_000 * max(1, int(dependents))
     np_annual = np * 12
-    taxable = max(0.0, gross - deduction - personal - np_annual)
-    calc_tax = base_tax(taxable)
+    base_taxable = max(0.0, gross - deduction - personal - np_annual)
+    child = child_credit(int(children), tax_year) if child_tax_credit else 0
 
-    credit_raw = calc_tax * 0.55 if calc_tax <= 1_300_000 else 715_000 + (calc_tax - 1_300_000) * 0.30
-    credit = min(credit_raw, tax_credit_limit(gross))
+    def _earned_credit(calc: float) -> tuple[float, float]:
+        raw = calc * 0.55 if calc <= 1_300_000 else 715_000 + (calc - 1_300_000) * 0.30
+        return raw, min(raw, tax_credit_limit(gross))
+
+    # (a) insurance-premium special income deduction (소득세법 제52조) — 표준세액공제 불가
+    insurance_annual = (health + ltc + emp) * 12
+    taxable_insurance = max(0.0, base_taxable - insurance_annual)
+    calc_tax_insurance = base_tax(taxable_insurance)
+    credit_raw_ins, credit_ins = _earned_credit(calc_tax_insurance)
+    decided_insurance = max(0.0, calc_tax_insurance - (credit_ins + child))
+
+    # (b) no special income deduction, with 표준세액공제 130,000원
+    calc_tax_standard = base_tax(base_taxable)
+    credit_raw_std, credit_std = _earned_credit(calc_tax_standard)
     standard_credit = 130_000
-    child = child_credit(int(children)) if child_tax_credit else 0
-    credit_total = credit + standard_credit + child
-    decided = max(0.0, calc_tax - credit_total)
+    decided_standard = max(0.0, calc_tax_standard - (credit_std + standard_credit + child))
+
+    if decided_insurance < decided_standard:
+        method = "insurance_special_deduction"
+        special_insurance_deduction = insurance_annual
+        taxable = taxable_insurance
+        calc_tax = calc_tax_insurance
+        credit_raw, credit = credit_raw_ins, credit_ins
+        standard_applied = 0
+        credit_total = credit + child
+        decided = decided_insurance
+    else:
+        method = "standard_tax_credit"
+        special_insurance_deduction = 0.0
+        taxable = base_taxable
+        calc_tax = calc_tax_standard
+        credit_raw, credit = credit_raw_std, credit_std
+        standard_applied = standard_credit
+        credit_total = credit + standard_applied + child
+        decided = decided_standard
     local = decided * 0.1
 
     month_income_tax = decided / 12
@@ -166,11 +209,14 @@ def calc_net_pay(
         "labor_deduction_won": deduction,
         "personal_deduction_won": personal,
         "np_deduction_annual_won": np_annual,
+        "insurance_premiums_annual_won": insurance_annual,
+        "special_insurance_deduction_won": special_insurance_deduction,
+        "deduction_method": method,
         "taxable_income_won": taxable,
         "calculated_tax_won": calc_tax,
         "earned_credit_raw_won": credit_raw,
         "earned_credit_won": credit,
-        "standard_credit_won": standard_credit,
+        "standard_credit_won": standard_applied,
         "child_credit_won": child,
         "credit_total_won": credit_total,
         "income_tax_annual_won": decided,

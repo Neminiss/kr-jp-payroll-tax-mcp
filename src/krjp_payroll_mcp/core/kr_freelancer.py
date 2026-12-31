@@ -16,6 +16,10 @@ from __future__ import annotations
 from .num import js_round
 
 # 업종별 단순경비율(basic) / 초과율(over) / 기준경비율(std) — 2025년 귀속 기준 경비율 고시 (hub source data)
+# NOTE: 국세청 경비율 고시는 귀속연도마다 갱신된다. 2026·2027 귀속 신고에는 이 2025년 귀속
+#       경비율을 그대로 쓰므로 응답에 expense_rate_basis_year=2025 를 표시한다.
+EXPENSE_RATE_BASIS_YEAR = 2025
+SUPPORTED_PAYMENT_YEARS = (2026, 2027, 2028, 2029)
 JOBS: dict[str, dict] = {
     "940909": {"name": "컴퓨터프로그래머", "basic": 64.1, "over": 49.7, "std": 17.4},
     "940100": {"name": "작가", "basic": 58.7, "over": 42.2, "std": 7.2},
@@ -75,6 +79,7 @@ def settle(
     yellow: float,
     has_wage: bool,
     book_credit: int = 0,
+    no_book_penalty: bool = False,
 ) -> dict:
     personal_deduction = family * 1_500_000
     deduction = personal_deduction + yellow
@@ -86,6 +91,9 @@ def settle(
     if book_credit > 0:
         credit += min(1_000_000, js_round(gross * 0.2))
     penalty = 0
+    if no_book_penalty:
+        # 무기장 가산세: 산출세액의 20%, 최저한 수입금액의 0.07%
+        penalty = js_round(max(gross * 0.2, income * 0.0007))
     decided = max(0.0, gross - credit) + penalty
     local = js_round(decided * 0.1)
     return {
@@ -102,10 +110,13 @@ def settle(
 
 
 def yellow_cap(biz_income: float) -> float:
+    """노란우산공제 소득공제 한도 (조특법 제86조의3, 2025-01-01 이후 납입분)."""
     if biz_income <= 40_000_000:
+        return 6_000_000
+    if biz_income <= 60_000_000:
         return 5_000_000
     if biz_income <= 100_000_000:
-        return 3_000_000
+        return 4_000_000
     return 2_000_000
 
 
@@ -147,8 +158,15 @@ def compute_freelancer(
     payment_year: int = 2027,
     income_kind: str = "general",
 ) -> dict:
+    if payment_year not in SUPPORTED_PAYMENT_YEARS:
+        raise ValueError(
+            f"payment_year {payment_year} is not supported; choose one of {list(SUPPORTED_PAYMENT_YEARS)}"
+        )
     code, job = resolve_job(job_code or "940909", job_name)
     simple_ok = simple_eligible(income, prev_income, is_new)
+    # 기준경비율 배율 상한: 간편장부대상자 2.8배, 복식부기의무자(직전 수입 7,500만원 이상) 3.4배
+    double_entry_obligated = prev_income >= 75_000_000
+    cap_multiplier = 3.4 if (double_entry_obligated or double_entry) else 2.8
 
     if simple_ok:
         expected_expense = simple_expense(income, job["basic"], job["over"])
@@ -163,10 +181,10 @@ def compute_freelancer(
         expected_expense = std_expense
         method = f"기준경비율 {job['std']}% (주요경비 증빙 0원 가정)"
         ref_income = max(0.0, income - simple_expense(income, job["basic"], job["over"]))
-        if std_income > ref_income * 2.8:
-            std_income = ref_income * 2.8
+        if std_income > ref_income * cap_multiplier:
+            std_income = ref_income * cap_multiplier
             expected_expense = income - std_income
-            method = f"기준경비율 {job['std']}% (2.8배 상한 적용)"
+            method = f"기준경비율 {job['std']}% ({cap_multiplier}배 상한 적용)"
 
     no_book_penalty_base = prev_income >= 48_000_000
     a = settle(
@@ -175,13 +193,8 @@ def compute_freelancer(
         family=family,
         yellow=min(yellow, yellow_cap(max(0.0, income - expected_expense))),
         has_wage=has_wage,
+        no_book_penalty=no_book_penalty_base,
     )
-    if no_book_penalty_base:
-        pen = js_round(a["gross_tax_won"] * 0.2)
-        a["penalty_won"] = pen
-        a["decided_tax_won"] = max(0.0, a["gross_tax_won"] - a["credit_won"]) + pen
-        a["local_income_tax_won"] = js_round(a["decided_tax_won"] * 0.1)
-        a["total_tax_won"] = a["decided_tax_won"] + a["local_income_tax_won"]
 
     b = settle(
         income=income,
@@ -199,6 +212,10 @@ def compute_freelancer(
     return {
         "job_code": code,
         "job_name": job["name"],
+        "expense_rate_basis_year": EXPENSE_RATE_BASIS_YEAR,
+        "expense_rate_basis_note": "2025년 귀속 기준 경비율 고시 기준 (2026·2027 귀속 신고에도 사용 — 최신 고시로 갱신 필요)",
+        "expense_rate_cap_multiplier": cap_multiplier,
+        "double_entry_obligated": double_entry_obligated,
         "simple_expense_rate_eligible": simple_ok,
         "expense_method": method,
         "expected_expense_won": expected_expense,
