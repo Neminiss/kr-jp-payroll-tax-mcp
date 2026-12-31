@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from krjp_payroll_mcp.core.compare import compare_offer  # noqa: E402
 from krjp_payroll_mcp.core.kr_freelancer import compute_freelancer  # noqa: E402
+from krjp_payroll_mcp.core.num import js_round  # noqa: E402
 
 OUT = ROOT / "assets"
 OUT.mkdir(exist_ok=True)
@@ -145,13 +146,13 @@ def make_screenshots() -> None:
     )
     kr, jp = r["kr"], r["jp"]
     lines = [
-        ("Korea | gross / year", f"₩{round(kr['gross_annual']):,}"),
-        ("Korea | employee net / year", f"₩{round(kr['employee_net_annual']):,}  ({kr['employee_net_rate'] * 100:.1f}% of gross)"),
-        ("Korea | employer cost / year", f"₩{round(kr['employer_total_cost']):,}  (incl. severance 1/12 + employer insurances)"),
-        ("Japan | gross / year", f"¥{round(jp['gross_annual']):,}"),
-        ("Japan | employee net / year", f"¥{round(jp['employee_net_annual']):,}  ({jp['employee_net_rate'] * 100:.1f}% of gross)"),
-        ("Japan | employer cost / year", f"¥{round(jp['employer_total_cost']):,}  (matched insurances + 0.85% + 0.3%)"),
-        ("Japan net at ¥100 = ₩950", f"₩{round(jp['employee_net_annual'] * 9.5):,}"),
+        ("Korea | gross / year", f"₩{js_round(kr['gross_annual']):,}"),
+        ("Korea | employee net / year", f"₩{js_round(kr['employee_net_annual']):,}  ({kr['employee_net_rate'] * 100:.1f}% of gross)"),
+        ("Korea | employer cost / year", f"₩{js_round(kr['employer_total_cost']):,}  (incl. severance 1/12 + employer insurances)"),
+        ("Japan | gross / year", f"¥{js_round(jp['gross_annual']):,}"),
+        ("Japan | employee net / year", f"¥{js_round(jp['employee_net_annual']):,}  ({jp['employee_net_rate'] * 100:.1f}% of gross)"),
+        ("Japan | employer cost / year", f"¥{js_round(jp['employer_total_cost']):,}  (matched insurances + 0.85% + 0.3%)"),
+        ("Japan net at ¥100 = ₩950", f"₩{js_round(jp['employee_net_annual'] * 9.5):,}"),
         ("basis_year", f"KR {kr['basis_year']} · JP {jp['basis_year']}  |  sources attached  |  not tax advice"),
     ]
     render_card(

@@ -1,0 +1,29 @@
+# Local protocol check — Streamable HTTP on http://127.0.0.1:41173/mcp  (2027-01-01 KST)
+# server: /workspace/work/mcp-server-mvp/.venv/bin/python -m krjp_payroll_mcp.server
+
+[tools/list] 11 tools
+  - kr_jp_statutory_rates: Return the statutory rate tables behind every calculator in this server.
+  - kr_net_pay: South Korea — take-home pay for a salaried employee (연봉 실수령액).
+  - kr_social_insurance: South Korea — the four social insurances (4대보험) for one month of wages, employee and employer si
+  - jp_take_home: Japan — take-home pay (手取り) for a salaried employee under 令和8年 (2026) rates.
+  - jp_furusato_limit: Japan — ふるさと納税 donation limit (控除上限額) and deduction breakdown for 令和8年 (2026).
+  - kr_severance_pay: South Korea — statutory severance pay (퇴직금) with retirement income tax (퇴직소득세).
+  - kr_freelancer_tax: South Korea — freelancer withholding (3.3% → 2.2% from 2027) and the May comprehensive income ta
+  - kr_gift_tax: South Korea — gift tax (증여세) with relationship deductions, 10-year aggregation and generation-sk
+  - kr_inheritance_tax: South Korea — inheritance tax (상속세) with personal, lump-sum, spouse, finance and house deduction
+  - kr_housing_capital_gains: South Korea — capital gains tax on a house (주택 양도소득세) for transfers 2026–2029.
+  - kr_jp_offer_comparison: Korea vs Japan — compare two job offers on employee net pay and total employer cost.
+
+[tools/call] kr_net_pay {'annual_salary_krw': 60000000}
+  ok: True | basis_year: 2027 | monthly_net_pay_won: 4095369
+  sources[0]: 국민연금법 부칙(법률 제20903호, 2025-04-02): 근로자·사용자 각 4.75%(2026) → 5.0%(2027); 기준소득월액 410,000~6,590,000원(2026-07-01~2027-06-30)
+
+[tools/call] kr_jp_offer_comparison {'kr_annual_salary_krw': 90000000, 'jp_annual_salary_jpy': 8000000, 'jpy_krw_per_100': 950}
+  kr net: 69931622 | kr employer cost: 106894235
+  jp net: 5956020 | jp employer cost: 9204868
+  jp net in KRW at 950/100: 56582190
+
+[prompts/list]
+  - compare_korea_japan_offer
+  - korean_severance_check
+  - freelancer_withholding_2027
