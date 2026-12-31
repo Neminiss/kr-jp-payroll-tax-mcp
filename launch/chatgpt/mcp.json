@@ -1,0 +1,16 @@
+{
+  "_comment": "DRAFT — include in the plugin ZIP and replace <MCPIZE_GATEWAY_HOST> with the deployed host. OpenAI's docs require extensions['com.openai'].auth.type on each remote server entry; public remote MCP submissions do not support API keys, fixed bearer tokens or non-empty headers, and our server needs none (anonymous MCP endpoint, PRO tools are gated by the MCPize plan header added by the gateway for signed-in MCPize callers).",
+  "mcpServers": {
+    "kr-jp-payroll-tax": {
+      "type": "http",
+      "url": "https://<MCPIZE_GATEWAY_HOST>/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "none"
+          }
+        }
+      }
+    }
+  }
+}

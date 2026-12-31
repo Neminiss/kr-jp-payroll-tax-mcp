@@ -1,0 +1,28 @@
+# MCPize deployment manifest — mirrors MCPize's official Python template
+# (https://github.com/mcpize/templates/tree/main/python/default), verified 2027-01-01.
+version: 1
+name: kr-jp-payroll-tax
+description: |
+  KR·JP Payroll & Tax Engine — deterministic Korea and Japan payroll/tax calculators for
+  AI agents: take-home pay, 4 insurances, severance, freelancer withholding, gift and
+  inheritance tax, housing capital gains tax, furusato nozei limits, and a Korea-vs-Japan
+  offer comparison. 2027 rates live; no LLM calls at runtime.
+
+runtime: python
+entry: src/krjp_payroll_mcp/server.py
+
+build:
+  install: uv sync --frozen --no-dev
+
+startCommand:
+  type: http
+  command: .venv/bin/python -m krjp_payroll_mcp.server
+
+configSchema:
+  source: code
+
+# Set in the MCPize dashboard (server → Settings → Environment):
+#   PRO_PLAN_ID  = the UUID of the PRO plan (copy from Grow → Monetize → Copy plan ID)
+#                  Comma-separated IDs are accepted, e.g. "pro-uuid,team-uuid".
+#   TEAM_PLAN_ID = optional second plan UUID accepted for PRO tools.
+# While neither variable is set, every tool is open (useful before the plans exist).
