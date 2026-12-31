@@ -118,6 +118,8 @@ def test_dockerfile_pins_base_images():
     assert "uv:latest" not in text and "python:3.13-slim\n" not in text
     assert "FROM python:3.13-slim@sha256:" in text
     assert "ghcr.io/astral-sh/uv@sha256:" in text
+    # hosted image runs with LOG_LEVEL=WARNING so tool arguments are not logged at INFO
+    assert "ENV LOG_LEVEL=WARNING" in text
 
 
 def test_privacy_policy_korean_transfer_notice_and_repo_case():

@@ -12,8 +12,8 @@ send it.
 
 - **Tool inputs** (salary amounts, dates, number of dependents, etc.) are processed in memory to
   compute the response and are not written to disk or to a database by the Service. The tool call
-  arguments are not logged by the Service (access logging is disabled, `LOG_LEVEL` defaults to INFO
-  and the Service itself logs only tool names and error categories).
+  arguments are not logged by the Service (access logging is disabled, the hosted image sets
+  `LOG_LEVEL=WARNING`, and the Service itself logs only tool names and error categories).
 - **Request metadata** that the hosting platform (MCPize and its cloud provider) records to run
   and protect the Service — such as an anonymous caller identifier or subscription/plan identifier
   passed in request headers, timestamps, and tool-call counts — is used only for authentication,

@@ -145,5 +145,6 @@ def require_pro(tool_name: str) -> None:
         f"'{tool_name}' is a PRO tool of the KR·JP Payroll & Tax Engine. "
         "The current MCPize subscription is not on a PRO plan. "
         f"Upgrade at {upgrade_url()} and reconnect. "
-        f"Free tools available on every plan: {', '.join(FREE_TOOLS)}."
+        f"Free tools available on every plan: {', '.join(FREE_TOOLS)}. "
+        "All estimates are general information, not tax or legal advice."
     )
