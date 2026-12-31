@@ -1,19 +1,32 @@
-# Optional container image for self-hosting (MCPize hosts the Python runtime directly and does
-# not need this file). Streamable HTTP on $PORT (default 8080), endpoint /mcp, health /health.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src \
-    HOST=0.0.0.0 \
-    PORT=8080
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# Copy dependency files first for layer caching
+COPY pyproject.toml uv.lock ./
 
-COPY src ./src
+# Install production dependencies only
+RUN uv sync --frozen --no-dev --no-install-project
 
+# Copy source code
+COPY src/ ./src/
+
+# Install the project itself
+RUN uv sync --frozen --no-dev
+
+# Run as non-root user
+USER nobody
+
+ENV HOST=0.0.0.0 PORT=8080
+ENV PYTHONUNBUFFERED=1
+ENV LOG_LEVEL=INFO
+ENV FASTMCP_CHECK_FOR_UPDATES=off
 EXPOSE 8080
-CMD ["python", "-m", "krjp_payroll_mcp.server"]
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+ CMD python -c "import os,urllib.request;urllib.request.urlopen('http://localhost:'+os.environ.get('PORT','8080')+'/health')" || exit 1
+
+# Direct python call - no uv overhead at runtime
+CMD [".venv/bin/python", "-m", "krjp_payroll_mcp.server"]
